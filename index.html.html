@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>科技與工程學院大樓導引</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1d2733; --sub: #5d6b7a; --line: #d5dbe2; --accent: #1f5f8b; --accent-text: #fff; --mark: #8b2f4a;
+    --tb: #e3edf6; --ta: #f7ecdc; --stair: #cfe0c8; --wc: #e6d6f0; --void: #ececec; --hall: #fafafa; --wall: #555; --route: #d32f2f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12171d; --card: #1c242d; --text: #e8edf2; --sub: #9aa8b6; --line: #34414f; --accent: #5aa3d4; --accent-text: #0d1a24; --mark: #e58aa6;
+      --tb: #2a3b4d; --ta: #4a3e2c; --stair: #3b5240; --wc: #4a3a58; --void: #262d35; --hall: #1f2830; --wall: #9aa8b6; --route: #ff6b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Sans TC", system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; line-height: 1.6; }
+  main { max-width: 640px; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.3rem; margin: .4rem 0 .2rem; }
+  .sub { color: var(--sub); font-size: .9rem; margin: 0 0 1rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+  label { display: block; font-weight: 600; margin: .8rem 0 .25rem; }
+  label:first-child { margin-top: 0; }
+  select, input, button { font: inherit; padding: .6rem; width: 100%; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .row { display: flex; gap: .5rem; } .row > * { flex: 1; }
+  #go { background: var(--accent); color: var(--accent-text); border: 0; margin-top: 1rem; font-weight: 600; }
+  #choices { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+  #choices button { width: auto; padding: .35rem .7rem; font-size: .9rem; }
+  #msg { color: var(--route); margin: .6rem 0 0; }
+  #steps { padding-left: 1.4rem; margin: 0; }
+  #steps li { margin: .5rem 0; cursor: pointer; }
+  #steps li.floor { font-weight: 700; color: var(--mark); }
+  #steps li.end { font-weight: 700; }
+  .badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: 0 .45rem; margin-right: .4rem; border-radius: 999px; background: var(--accent); color: var(--accent-text); }
+  #shareRow { display: none; margin-top: .8rem; } #shareRow .row > :first-child { flex: 3; } #shareRow .row > :last-child { flex: 1; }
+  #tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+  #tabs button { width: auto; flex: 1; min-width: 4rem; padding: .45rem 0; color: var(--accent); border-color: var(--accent); }
+  #tabs button.on { background: var(--accent); color: var(--accent-text); }
+  svg { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: var(--card); display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .82rem; color: var(--sub); margin: .6rem 0 0; }
+  .legend i { display: inline-block; width: .9em; height: .9em; border: 1px solid var(--wall); vertical-align: -.1em; margin-right: .3em; }
+  .note { color: var(--sub); font-size: .82rem; margin: .6rem 0 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>科技與工程學院大樓導引</h1>
+<p class="sub">選擇現在位置與目的地，我會告訴你怎麼走，並在地圖上標出路線。</p>
+
+<section class="card">
+  <label for="fromFloor">現在位置</label>
+  <div class="row"><select id="fromFloor"></select><select id="fromNode"></select></div>
+
+  <label for="to">目的地（房號或名稱）</label>
+  <input id="to" list="rooms" placeholder="例如：TA305、會議室、TBb101" autocomplete="off">
+  <datalist id="rooms"></datalist>
+  <div id="choices"></div>
+
+  <label for="mode">樓層間怎麼移動</label>
+  <select id="mode">
+    <option value="stairs">樓梯優先</option>
+    <option value="lift">只搭電梯（無障礙）</option>
+  </select>
+
+  <button id="go">開始導引</button>
+  <p id="msg"></p>
+</section>
+
+<section class="card" id="routeCard" style="display:none">
+  <ol id="steps"></ol>
+  <p class="note">點選任一步驟，下方地圖會切換到該樓層。</p>
+  <div id="shareRow"><label for="share">分享這條路線</label>
+    <div class="row"><input id="share" readonly><button id="copy" type="button">複製</button></div></div>
+</section>
+
+<section class="card">
+  <div id="tabs"></div>
+  <svg id="map" viewBox="-10 -30 745 890" role="img" aria-label="樓層平面示意圖"></svg>
+  <div class="legend">
+    <span><i style="background:var(--tb)"></i>TB 區</span><span><i style="background:var(--ta)"></i>TA 區</span>
+    <span><i style="background:var(--stair)"></i>樓梯</span><span><i style="background:#1f5f8b"></i>電梯</span>
+    <span><i style="background:var(--wc)"></i>廁所</span>
+  </div>
+  <p class="note">紅線為路線，綠圈為起點，紅圈為終點，藍圈為換樓層處。圖為依各層指示牌手繪的示意圖，位置為估計值；上方為北，大門在 1F 南側。TA 與 TB 的地下室不相通。</p>
+</section>
+</main>
+
+<script>
+/* ===== 資料 1：地點（出發點） ===== */
+const NODE_NAME = { ENT: "大門（逃生出口處）", L: "電梯／西梯", N: "北梯", SL: "南左梯", SR: "南右梯" };
+const STAIR_NAME = { L: "西梯", N: "北梯", SL: "南左梯", SR: "南右梯", ENT: "南左梯" };
+
+/* ===== 資料 2：同一樓層內，相鄰地點怎麼走 ===== */
+const LEG = {
+  "L>SL": "沿西側走廊往南走，轉入南側走廊往東，抵達南左梯",
+  "SL>L": "沿南側走廊往西走，轉入西側走廊往北，抵達電梯",
+  "SL>SR": "沿南側走廊往東走，抵達南右梯",
+  "SR>SL": "沿南側走廊往西走，抵達南左梯",
+  "SL>ENT": "沿南側走廊往東走，大門就在南左梯與南右梯之間",
+  "ENT>SL": "從大門往西走，抵達南左梯",
+  "ENT>SR": "從大門往東走，抵達南右梯",
+  "SR>ENT": "沿南側走廊往西走，大門就在南左梯與南右梯之間"
+};
+const chain = f => f === 1 ? ["N", "L", "SL", "ENT", "SR"] : f > 1 ? ["L", "SL", "SR"] : f === -3 ? ["SL", "SR"] : ["N", "L"];
+Object.assign(LEG, {
+  "N>L": "沿西側走廊往南走，抵達電梯", "L>N": "沿西側走廊往北走，經過 TB101、TB103、TB102，北梯在左手邊",
+  "B:N>L": "從北梯往南走，抵達電梯", "B:L>N": "從電梯往北走，抵達北梯（旁邊有逃生出口標示）"
+});
+
+/* ===== 資料 3：房間 ===== */
+const ROOMS = [];
+const add = (f, id, name, node, hint) => ROOMS.push({ f, id, name, node, hint });
+// 西側走廊房間（由南往北數，在左手邊）
+function west(f, items) {
+  items.forEach(([id, name], i) =>
+    add(f, id, name, "L", `出電梯後往北沿西側走廊走，左手邊第 ${i + 1} 間`));
+}
+const T = "教師研究室";
+west(2, [["TB201","科技系 VR虛擬實境教室"],["TB202","科技系"+T],["TB203","科技系"+T],["TB204","科技系"+T],["TB205","科技系助理研究室"],["TB206","科技系"+T],["TB207","科技系"+T],["TB208","科技系"+T]]);
+west(3, [["TB301","科技系"+T],["TB302","科技系"+T],["TB303","科技系"+T],["TB304","科技系"+T],["TB305","科技系"+T],["TB306","科技系"+T],["TB307","科技系"+T],["TB308","科技系"+T]]);
+west(4, [["TB401","電機系教師實驗室"],["TB402","電機系系辦公室"],["TB403","工教系"+T],["TB404","電機系"+T],["TB405","電機系"+T],["TB406","電機系"+T]]);
+west(5, [["TB501","電機系"+T],["TB502","電機系"+T],["TB503","電機系"+T],["TB504","電機系"+T],["TB505","電機系"+T],["TB506","電機系"+T],["TB507","電機系"+T],["TB508","電機系"+T]]);
+
+// 其他房間：樓層, 房號, 名稱, 最近地點, 位置說明
+const MORE = [
+ // 2F
+ [2,"TB209","教師研究室","L","沿西側走廊走到北端，轉向東側"],
+ [2,"TB210","科技系專題研討室(一)","L","沿西側走廊走到北端，轉向東側"],
+ [2,"TB211","科技系專題研討室(二)","L","沿西側走廊走到北端，轉向東側（北側大房間）"],
+ [2,"TB212","科技系專題研討室(二)","L","出電梯往北走，右手邊（中央區，廁所南側）"],
+ [2,"TB213","科技系專題研討室(四)","L","出電梯往北走，右手邊（TB212 南側）"],
+ [2,"TB214","科技系系學會辦公室","L","出電梯後往北走，右手邊（走廊起點處）"],
+ [2,"TA215","工教系研討室(四)","L","出電梯往南，左手邊"],
+ [2,"TA201","工教系庫房","SL","在南左梯西側（南側走廊南邊）"],
+ [2,"TA202","工教系教師研究室","SL","在南左梯西側（南側走廊南邊）"],
+ [2,"TA203","工教系教師研究室","SL","在南左梯西側（南側走廊南邊）"],
+ [2,"TA204","工教系教師研究室","SL","在南左梯與南右梯之間（南側走廊南邊）"],
+ [2,"TA205","工教系研討室(三)","SL","在南左梯與南右梯之間（南側走廊南邊）"],
+ [2,"TA206","工教系教師研究室","SR","在南左梯與南右梯之間（南側走廊南邊）"],
+ [2,"TA207","工教系教師研究室","SR","在南右梯東側（南側走廊南邊）"],
+ [2,"TA208","工教系教師研究室","SR","在南右梯東側（南側走廊南邊）"],
+ [2,"TA209","科技系教師研究室","SR","在南右梯東側（南側走廊南邊）"],
+ [2,"TA213","工教系研討室(一)","SL","南側走廊北邊，南左梯附近"],
+ [2,"TA212","工教系研討室(二)","SL","南側走廊北邊，南左梯附近"],
+ [2,"TA211","工教系高階均質化計量辦公室","SR","南側走廊北邊，南右梯附近"],
+ [2,"TA210","工教系碩博士生研究室","SR","南側走廊北邊，南右梯附近"],
+ // 3F
+ [3,"TB310","科技系 3D列印教育研發中心","L","出電梯往北走，右手邊（北側）"],
+ [3,"TB311","科技系 科311教室","L","出電梯往北走，右手邊（中段）"],
+ [3,"TB312","科技系專題研討室(五)","L","出電梯往南，右手邊（靠南側走廊）"],
+ [3,"TA309","工教系研討室","L","出電梯往南，左手邊"],
+ [3,"TA301","圖傳系教師研究室","L","出電梯往南，左手邊，廁所旁"],
+ [3,"TA302","圖傳系教師研究室","SL","南側走廊西端，在南左梯西側"],
+ [3,"TA303","科技系教師研究室","SL","南側走廊南邊，南左梯東側"],
+ [3,"TA304","科技系碩班研究室(一)","SL","南側走廊南邊，在南左梯與南右梯之間"],
+ [3,"TA304-1","車輛學程辦公室","SR","南側走廊南邊，南右梯東側"],
+ [3,"TA308","工教系研討室","SL","南側走廊北邊，南左梯附近"],
+ [3,"TA307","工教系技職創新智慧教室","SL","南側走廊北邊，南左梯與南右梯之間偏西"],
+ [3,"TA306","院辦公室","SR","南側走廊北邊，南右梯附近"],
+ [3,"院長室","院長室","SR","南側走廊北邊，南右梯附近（院辦公室旁）"],
+ [3,"TA305","會議室","SR","南側走廊北邊，南右梯附近（較大的房間）"],
+ // 4F
+ [4,"TB407","電機系教師實驗室","L","沿西側走廊往北走到底，東側的大房間"],
+ [4,"TB408","電機系"+T,"L","出電梯往北走，右手邊（中央走廊，由南往北依序 TB413→TB408）"],
+ [4,"TB409","電機系"+T,"L","出電梯往北走，右手邊（中央走廊）"],
+ [4,"TB410","電機系"+T,"L","出電梯往北走，右手邊（中央走廊）"],
+ [4,"TB411","電機系"+T,"L","出電梯往北走，右手邊（中央走廊）"],
+ [4,"TB412","電機系"+T,"L","出電梯往北走，右手邊（中央走廊）"],
+ [4,"TB413","電機系研討室","L","出電梯往南，右手邊（靠南側走廊）"],
+ [4,"TA413","工教系教師研究室","L","出電梯往南，左手邊"],
+ [4,"TA401","工教系一般教室","SL","南側走廊西端，在南左梯西側"],
+ [4,"TA402","電機系教師研究室","SL","南側走廊南邊，南左梯東側"],
+ [4,"TA403","工教系教師研究室","SL","南側走廊南邊，在南左梯與南右梯之間"],
+ [4,"TA404","工教系教師研究室","SR","南側走廊南邊，在南左梯與南右梯之間"],
+ [4,"TA405","工教系教師研究室","SR","南側走廊南邊，南右梯西側"],
+ [4,"TA406","電機系教師研究室","SR","南側走廊南邊，南右梯東側"],
+ [4,"TA407","工教系教師研究室","SR","南側走廊南邊，南右梯東側"],
+ [4,"TA408","工教系教師研究室","SR","南側走廊南邊，南右梯東側"],
+ [4,"TA412","電機系會議室","SL","南側走廊北邊，南左梯附近"],
+ [4,"TA411","電機系教師實驗室","SR","南側走廊北邊，南右梯附近"],
+ [4,"TA410","電機系教師實驗室","SR","南側走廊北邊，南右梯附近"],
+ [4,"TA409","電機系機房","SR","南側走廊北邊，南右梯東北側"],
+ // 5F
+ [5,"TB509","電機系教師實驗室","L","沿西側走廊往北走，右手邊（廁所北側的大房間）"],
+ [5,"TB510","電機系教師實驗室","L","出電梯往北走，右手邊（廁所南側）"],
+ [5,"TB511","電機系教師實驗室","L","出電梯往北走，右手邊（TB510 南側）"],
+ [5,"TB512","科技系 STEM教學研究室","L","出電梯往北走，右手邊（靠南側）"],
+ [5,"TA514","電機系教育機器人中心","L","出電梯往南，左手邊"],
+ [5,"TA513","科技系人力資源發展研究室","L","出電梯往南，右手邊（靠南側走廊）"],
+ [5,"TA501","機電系一般教室","SL","南側走廊西端的大教室，在南左梯西側"],
+ [5,"TA502","工教系教師研究室","SL","南側走廊南邊，南左梯東側"],
+ [5,"TA503","工教系教師研究室","SL","南側走廊南邊，在南左梯與南右梯之間"],
+ [5,"TA504","科技系教師研究室","SR","南側走廊南邊，在南左梯與南右梯之間"],
+ [5,"TA505","物理研究室","SR","南側走廊南邊，南右梯西側"],
+ [5,"TA506","工教系教師研究室","SR","南側走廊南邊，南右梯東側"],
+ [5,"TA507","工教系教師研究室","SR","南側走廊南邊，南右梯東側"],
+ [5,"TA508","工教系教師研究室","SR","南側走廊南邊，南右梯東側"],
+ [5,"TA512","電機系一般教室","SL","南側走廊北邊，在南左梯與南右梯之間偏西"],
+ [5,"TA511","科技系研究室／碩班研究室(二)","SR","南側走廊北邊，南右梯附近"],
+ [5,"TA510","科技系數位學習實驗室","SR","南側走廊北邊，南右梯附近"],
+ [5,"TA509","科技系電腦實驗室","SR","南側走廊北邊，最東側"],
+ // 1F（圖為旋轉方向，已統一為「大門在南」）
+ [1,"TA101","工教系系學會","ENT","大門東側（南左梯與南右梯之間）"],
+ [1,"TA102","工教系工友室","ENT","大門西側（南左梯與南右梯之間）"],
+ [1,"TA103","工教系技術職業教育研究中心","SR","南右梯往東，東南側的大房間"],
+ [1,"TA104","科技系辦公室","ENT","進大門後往北，東側"],
+ [1,"TA105","工教系辦公室","ENT","進大門後往北，中間"],
+ [1,"TA106","圖傳系辦公室","L","電梯南側，大門西北側"],
+ [1,"TB101","圖傳系攝影室","L","出電梯往北，右手邊第 1 間"],
+ [1,"TB102","圖傳系"+T,"L","出電梯往北，TB101 北側"],
+ [1,"TB103","圖傳系"+T,"L","出電梯往北，TB102 南側"],
+ [1,"TB104","研究室","L","沿西側走廊往北走到北側"],
+ [1,"TB105","教師研究室","L","沿西側走廊往北走到北側"],
+ [1,"TB106","圖傳系"+T,"L","沿西側走廊往北走到北側"],
+ [1,"TB107","圖傳系"+T,"L","沿西側走廊往北走到北側"],
+ [1,"TB110","新媒體教室","L","出電梯往北走，東側（右手邊）"],
+ [1,"TB111","圖傳系先進影像室","L","出電梯往北走，東側（右手邊）"]
+];
+MORE.forEach(r => add(...r));
+
+
+/* 元素格式：[種類, 名稱, x, y, 寬, 高, 說明]
+   種類：r 房間  s 樓梯  l 電梯  w 廁所  g 非房間區  c 走廊  e 大門 */
+
+// 西側走廊的 8 間房（由北往南編號遞減）
+const west8 = p => [8,7,6,5,4,3,2,1].map((n, i) => ["r", p + "0" + n, 0, i * 56, 155, 56]);
+// 南側邊緣的 TA x02～x08
+const edge = p => [
+  ...[0,1,2,3].map(i => ["r", p + "0" + (2 + i), 285 + 50 * i, 740, 50, 100]),
+  ...[0,1,2].map(i => ["r", p + "0" + (6 + i), 545 + 40 * i, 740, i === 2 ? 45 : 40, 100])
+];
+// 2F～5F 共用的結構
+const common = f => [
+  ["g","",365,200,150,355], ["g","",515,0,190,600],
+  ["c","",155,0,70,740], ["c","",155,700,525,40],
+  ["s","南左梯",225,740,55,100], ["s","南右梯",483,740,57,100], ["s","西梯",75,495,70,45],
+  ["l","電梯",75,455,70,35], ...(f === 2 ? [["s","東梯",625,610,50,90]] : [["s","東梯",585,250,85,90]])
+];
+
+const FLOORS = {
+5: [...common(5), ...west8("TB5"), ...edge("TA5"),
+  ["r","TB509",215,5,265,185,"教師實驗室"], ["w","廁所",215,195,140,45],
+  ["r","TB510",223,273,132,88], ["r","TB511",223,363,132,82], ["r","TB512",225,448,130,87,"STEM教學"],
+  ["r","TA513",240,560,125,135,"人力資源研究室"], ["r","TA514",25,575,150,80,"機器人中心"], ["w","廁所",25,665,110,35],
+  ["r","TA512",365,560,70,135], ["r","TA511",435,560,70,135], ["r","TA510",505,560,80,135], ["r","TA509",585,560,95,135,"電腦實驗室"],
+  ["r","TA501",30,740,195,100,"一般教室"]],
+4: [...common(4), ...edge("TA4"),
+  ["r","TB406",100,0,55,70], ["r","TB405",0,0,100,70], ["r","TB404",0,70,155,50], ["r","TB403",0,120,155,75],
+  ["r","TB402",0,195,155,175,"系辦公室"], ["r","TB401",0,370,155,80,"教師實驗室"],
+  ["r","TB407",215,10,265,170,"教師實驗室"], ["w","廁所",215,190,140,45],
+  ...[8,9,10,11,12,13].map((n, i) => ["r","TB4" + String(n).padStart(2,"0"),225,245 + 48 * i,135,48]),
+  ["r","TA413",25,545,150,105], ["w","廁所",25,660,110,35],
+  ["r","TA412",225,580,125,115,"會議室"], ["r","TA411",350,575,90,120], ["r","TA410",440,575,145,120], ["r","TA409",590,575,95,120,"機房"],
+  ["r","TA401",0,740,225,100,"一般教室"]],
+3: [...common(3), ...west8("TB3"),
+  ["r","TB310",225,5,160,190,"3D列印中心"], ["w","廁所",225,200,130,50],
+  ["r","TB311",225,265,130,230,"科311教室"], ["r","TB312",225,500,95,95,"專題研討室"],
+  ["r","TA308",230,600,70,95], ["r","TA307",300,600,65,95], ["r","院長室",365,600,55,45], ["r","TA306",365,645,55,50],
+  ["r","TA305",425,600,160,95,"會議室"],
+  ["r","TA309",25,560,150,100], ["w","廁所",25,665,110,35], ["r","TA301",0,705,110,35],
+  ["r","TA302",0,740,225,100], ["r","TA303",285,740,80,100], ["r","TA304",365,740,115,100,"碩班研究室"], ["r","TA304-1",545,740,70,100]],
+2: [...common(2), ...west8("TB2"),
+  ["r","TB209",165,0,55,100], ["r","TB210",220,0,50,100], ["r","TB211",270,0,150,130,"研討室(二)"], ["w","廁所",270,135,100,40],
+  ["r","TB212",225,250,135,60], ["r","TB213",225,315,135,120], ["r","TB214",240,445,125,110,"系學會"],
+  ["r","TA215",25,545,150,110], ["w","廁所",25,660,110,35],
+  ["r","TA213",240,575,70,120], ["r","TA212",310,575,65,120], ["r","TA211",375,575,45,120], ["r","TA210",425,575,100,120,"碩博士生研究室"],
+  ["r","TA201",25,740,70,100], ["r","TA202",95,740,65,100], ["r","TA203",160,740,65,100],
+  ["r","TA204",285,740,50,100], ["r","TA205",335,740,70,100], ["r","TA206",405,740,70,100],
+  ["r","TA207",545,740,40,100], ["r","TA208",585,740,40,100], ["r","TA209",625,740,45,100]],
+// 1F：原圖方向相反，已旋轉成「大門在南」
+1: [["c","",165,0,45,745], ["c","",165,700,440,45],
+  ["s","南左梯",225,740,55,100], ["s","南右梯",430,740,60,100], ["e","大門",316,740,74,100],
+  ["r","TA101",280,740,36,100], ["r","TA102",390,740,40,100], ["r","TA103",495,630,165,155,"技職教育研究中心"],
+  ["w","廁所",25,690,135,50], ["r","TA106",15,440,150,130,"圖傳系辦公室"], ["r","TA105",215,440,130,130,"工教系辦公室"], ["r","TA104",350,440,140,130,"科技系辦公室"],
+  ["l","電梯",75,375,70,35], ["s","西梯",75,415,70,40], ["s","北梯",80,165,70,40],
+  ["r","TB101",15,290,150,70], ["r","TB103",15,250,150,38], ["r","TB102",15,212,150,38],
+  ["r","TB104-2",8,56,52,40], ["r","TB104-1",8,100,52,40], ["r","TB104",60,56,45,70], ["r","TB105",108,76,104,40],
+  ["r","TB106",212,8,64,108], ["r","TB107",276,8,68,108],
+  ["r","TB110",216,136,128,132,"新媒體教室"], ["r","TB111",216,272,128,84,"先進影像室"]]
+};
+
+
+
+
+/* ===== 地下室資料 =====
+   rects 的座標是「指示牌照片上的像素位置」，spec 負責把照片轉成地圖座標（旋轉 180 度，與 1F 相同）。
+   [種類, 名稱, x1, y1, x2, y2, 說明]  種類：r 房間 s 樓梯 l 電梯 e 出口 g 非房間區 c 走廊 */
+const FN = f => f > 0 ? f + "F" : { "-1": "B1 TB", "-2": "B2 TB", "-3": "B1 TA" }[f];
+const FL = f => f > 0 ? f + " 樓" : { "-1": "B1（TB 區）", "-2": "B2（TB 區）", "-3": "B1（TA 區）" }[f];
+const BASEMENT = {
+  "-1": { spec: { ax: 110, ay: 470, rx: 1237, ry: 832, s: .6 }, rects: [
+    ["g","",722,715,1095,1050], ["r","TBb107",1085,850,1395,1120,"視聽教室"],
+    ["s","西梯",1180,730,1300,805], ["l","電梯",1212,812,1262,852],
+    ["r","TBb106",725,1048,1100,1118,"多媒體動畫工作室"], ["r","TBb105",725,1120,1105,1200,"多媒體動畫工作室"],
+    ["s","北梯",1180,1120,1300,1195], ["e","出口",1105,1135,1155,1185],
+    ["r","TBb101",1110,1200,1415,1335,"製作教室A"], ["r","TBb104",412,1190,728,1430,"製作教室B"],
+    ["r","TBb103",730,1275,868,1420,"圖文傳播資料室"], ["r","TBb102",868,1275,1110,1420,"一般教室"]] },
+  "-2": { spec: { ax: 110, ay: 470, rx: 1002, ry: 758, s: .62 }, rects: [
+    ["r","TBb211",665,650,888,1000,"虛實互動攝影棚"], ["s","西梯",965,685,1045,735], ["l","電梯",985,738,1020,778],
+    ["r","學生研究室1",938,780,1090,855,"學生研究室"], ["r","學生研究室2",935,858,1090,935,"學生研究室"], ["r","學生研究室3",935,938,1090,1010,"學生研究室"],
+    ["r","TBb210",665,997,885,1068,"錄影器材室/系學會"], ["r","TBb209",665,1068,822,1135,"機房"],
+    ["s","北梯",885,1078,1010,1128], ["e","出口",838,1082,872,1125],
+    ["r","TBb208",508,1130,1085,1370,"圖文創意工廠"], ["l","貨梯",935,1310,1078,1385]] },
+  "-3": { spec: { ax: 252, ay: 770, rx: 1100, ry: 825, s: .57 }, rects: [
+    ["c","",300,918,1250,1080],
+    ["r","TAb108",305,712,425,905,"建築節能"], ["r","TAb107",430,712,552,905,"電能轉換"], ["r","TAb106",555,712,665,905,"光電特性"],
+    ["s","南右梯",665,712,745,915], ["r","TAb105",748,725,830,918,"教師研究室"], ["r","TAb104",835,725,912,918,"車輛控制"],
+    ["r","TAb103",915,725,990,918,"儀器準備室"], ["r","TAb102",992,725,1065,918,"教授研究室"], ["s","南左梯",1065,725,1140,918],
+    ["r","TAb101",1145,740,1475,1225,"操作工場"],
+    ["r","TAb109",295,1085,632,1395,"綠色能源實驗室"], ["r","",295,1395,488,1660], ["r","TAb110",488,1395,680,1660,"熱流實驗室"],
+    ["r","TAb111",683,1085,838,1660,"專業教室"], ["r","TAb112",840,1085,980,1395,"能源實驗室(2)"], ["r","TAb113",840,1395,980,1660,"研究生電腦教室"],
+    ["r","TAb114",985,1085,1145,1660,"能源實驗室(1)"], ["r","TAb115",1148,1360,1495,1520,"中央空調實驗室"], ["r","環境控制實驗室",1255,1525,1495,1640,""]] }
+};
+Object.keys(BASEMENT).forEach(k => {
+  const { spec: S, rects } = BASEMENT[k], f = +k;
+  const X = x => S.ax + (S.rx - x) * S.s, Y = y => S.ay + (S.ry - y) * S.s;
+  FLOORS[f] = rects.map(([kind, id, x1, y1, x2, y2, sub]) =>
+    [kind, id, Math.min(X(x1), X(x2)), Math.min(Y(y1), Y(y2)), Math.abs(X(x2) - X(x1)), Math.abs(Y(y2) - Y(y1)), sub]);
+  FLOORS[f].filter(e => e[0] === "r" && e[1]).forEach(e => {
+    const cx = e[2] + e[4] / 2, cy = e[3] + e[5] / 2; let node, hint;
+    if (f === -3) {
+      node = cx < 364 ? "SL" : "SR"; const nx = node === "SL" ? 252 : 477;
+      hint = `從${node === "SL" ? "南左梯" : "南右梯"}下來後進入走廊，往${cx > nx ? "東" : "西"}走，房間在走廊${cy < 680 ? "北" : "南"}側（位置為估計）`;
+    } else {
+      const P = f === -1 ? { L: [110, 470], N: [108, 275] } : { L: [110, 470], N: [144, 256] };
+      node = Math.hypot(cx - P.N[0], cy - P.N[1]) < Math.hypot(cx - P.L[0], cy - P.L[1]) ? "N" : "L";
+      const dx = cx - P[node][0], dy = cy - P[node][1];
+      const v = Math.abs(dy) > Math.abs(dx) * .4 ? (dy < 0 ? "北" : "南") : "", h = Math.abs(dx) > Math.abs(dy) * .4 ? (dx > 0 ? "東" : "西") : "";
+      hint = `位於${node === "N" ? "北梯" : "電梯"}${(h + v) ? "的" + (h + v) + "方" : "旁"}（位置為估計）`;
+    }
+    ROOMS.push({ f, id: e[1], name: e[6] || e[1], node, hint });
+  });
+});
+
+
+
+/* ===================== 程式（一般情況不需要修改） ===================== */
+const $ = id => document.getElementById(id);
+const FLOOR_ORDER = [5, 4, 3, 2, 1, -1, -2, -3];
+// 各地點在地圖上的位置（電梯／樓梯口）
+const NP = f => f > 0 ? ({ L: [190, f === 1 ? 395 : 475], N: [188, 190], SL: [252, 720], ENT: [353, 720], SR: [f === 1 ? 460 : 511, 720] })
+  : f === -3 ? ({ SL: [252, 680], SR: [477, 680] })
+  : f === -1 ? ({ L: [110, 470], N: [108, 275] }) : ({ L: [110, 470], N: [144, 256] });
+const J = [190, 720];
+let floor = 1, route = null;
+
+/* ---- 地圖 ---- */
+const FILL = { s: "var(--stair)", l: "#1f5f8b", w: "var(--wc)", g: "var(--void)", c: "var(--hall)", e: "#2e8b57" };
+function draw() {
+  let out = "";
+  const dest = route && route.dest;
+  (FLOORS[floor] || []).forEach(([k, id, x, y, w, h, sub]) => {
+    const hit = dest && id && id === dest.id;
+    const fill = hit ? "#ffd54f" : (FILL[k] || (id.startsWith("TB") ? "var(--tb)" : "var(--ta)"));
+    const stroke = k === "g" || k === "c" ? "none" : (hit ? "#c62828" : "var(--wall)");
+    out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${fill};stroke:${stroke};stroke-width:${hit ? 3 : 1.2}"><title>${id} ${sub || ""}</title></rect>`;
+    if (id) {
+      const light = k === "l" || k === "e", fs = w < 45 ? 8.5 : 11, cx = x + w / 2, cy = y + h / 2;
+      const two = sub && w >= 60;
+      out += `<text x="${cx}" y="${two ? cy - 2 : cy + 4}" font-size="${fs}" text-anchor="middle" style="fill:${light ? "#fff" : hit ? "#222" : "var(--text)"}">${id}</text>`;
+      if (two) out += `<text x="${cx}" y="${cy + 12}" font-size="9" text-anchor="middle" style="fill:${hit ? "#444" : "var(--sub)"}">${sub}</text>`;
+    }
+  });
+  if (route) {
+    (route.paths[floor] || []).forEach(p => {
+      if (p.length > 1) out += `<polyline points="${p.map(q => q.join(",")).join(" ")}" fill="none" style="stroke:var(--route)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`;
+    });
+    route.marks.filter(m => m.f === floor).forEach(m => {
+      const c = { start: "#2e7d32", end: "#d32f2f", swap: "#1565c0" }[m.t], tx = { start: "起", end: "終", swap: "換" }[m.t];
+      out += `<circle cx="${m.p[0]}" cy="${m.p[1]}" r="11" fill="${c}" stroke="#fff" stroke-width="2"/><text x="${m.p[0]}" y="${m.p[1] + 4}" font-size="11" text-anchor="middle" fill="#fff">${tx}</text>`;
+    });
+  }
+  out += `<text x="-5" y="-8" font-size="20" font-weight="bold" style="fill:var(--mark)">${FN(floor)}</text>`;
+  out += `<text x="735" y="-8" font-size="13" text-anchor="end" style="fill:var(--sub)">↑ 北</text>`;
+  out += `<text x="352" y="855" font-size="12" text-anchor="middle" style="fill:var(--sub)">南（${floor < 0 ? "地下室示意" : floor === 1 ? "大門在此" : "下方為南側走廊"}）</text>`;
+  $("map").innerHTML = out;
+  document.querySelectorAll("#tabs button").forEach(b => {
+    const f = +b.dataset.f;
+    b.classList.toggle("on", f === floor);
+    b.textContent = FN(f) + (route && route.paths[f] ? " ●" : "");
+  });
+}
+FLOOR_ORDER.forEach(f => {
+  const b = document.createElement("button"); b.type = "button"; b.dataset.f = f;
+  b.onclick = () => { floor = f; draw(); };
+  $("tabs").appendChild(b);
+});
+
+/* ---- 選單 ---- */
+FLOOR_ORDER.forEach(f => $("fromFloor").add(new Option(FL(f), f)));
+function fillNodes(keep) {
+  const f = +$("fromFloor").value, menu = $("fromNode"); menu.innerHTML = "";
+  chain(f).forEach(n => menu.add(new Option(NODE_NAME[n], n)));
+  menu.value = keep && chain(f).includes(keep) ? keep : (f === 1 ? "ENT" : chain(f)[0]);
+}
+$("fromFloor").value = 1; fillNodes();
+$("fromFloor").onchange = () => { fillNodes(); floor = +$("fromFloor").value; draw(); };
+ROOMS.forEach(r => $("rooms").appendChild(new Option(`${r.id} ${r.name}`)));
+
+function findRooms(q) {
+  q = q.trim().toUpperCase(); if (!q) return [];
+  const first = q.split(" ")[0];
+  const exact = ROOMS.filter(x => x.id.toUpperCase() === q || x.id.toUpperCase() === first);
+  if (exact.length) return exact;
+  if (/^\d+$/.test(q)) return ROOMS.filter(x => x.id.toUpperCase().endsWith(q));
+  return ROOMS.filter(x => (x.id + " " + x.name).toUpperCase().includes(q));
+}
+
+/* ---- 找路：同時產生文字與地圖座標 ---- */
+function move(f, a, b) {
+  const c = chain(f), pos = NP(f), text = [], pts = [pos[a]];
+  let i = c.indexOf(a); const j = c.indexOf(b), d = i < j ? 1 : -1;
+  while (i !== j) {
+    const nx = c[i + d];
+    text.push(LEG[(f < 0 ? "B:" : "") + c[i] + ">" + nx] || LEG[c[i] + ">" + nx]);
+    if ((c[i] === "L" && nx === "SL") || (c[i] === "SL" && nx === "L")) pts.push(J);
+    pts.push(pos[nx]); i += d;
+  }
+  return { text, pts };
+}
+function toRoom(f, node, room) {
+  const r = FLOORS[f].find(e => e[0] === "r" && e[1] === room.id);
+  if (!r) return { tail: [], center: null };
+  const cx = r[2] + r[4] / 2, cy = r[3] + r[5] / 2;
+  const tail = (f === -1 || f === -2) ? [[cx, cy]] : f === -3 ? [[cx, 680], [cx, cy]] : node === "L" ? [[190, cy], [cx, cy]] : [[cx, 720], [cx, cy]];
+  return { tail, center: [cx, cy] };
+}
+
+function planRoute(f0, cur0, room, mode) {
+  const steps = [], paths = {}, marks = [{ f: f0, t: "start", p: NP(f0)[cur0] }];
+  let f = f0, cur = cur0;
+  const add = (ff, p) => (paths[ff] = paths[ff] || []).push(p);
+  const say = (text, kind) => steps.push({ f, text, kind });
+  // 樓梯：西梯只通 1F 以上（往地下室的西梯有時封鎖，所以地下室一律走北梯）。電梯：B1 TA 區除外的所有樓層
+  const COLS = mode === "lift" ? { L: [-2, -1, 1, 2, 3, 4, 5] }
+    : { L: [1, 2, 3, 4, 5], N: [-2, -1, 1], SL: [-3, 1, 2, 3, 4, 5], SR: [-3, 1, 2, 3, 4, 5] };
+  const inC = (c, ff) => COLS[c].includes(ff);
+  const order = [...new Set([room.node === "ENT" ? "SL" : room.node, cur === "ENT" ? "SL" : cur, "N", "L", "SL", "SR"])].filter(c => COLS[c]);
+  function ride(col, tf) {
+    const m = move(f, cur, col); m.text.forEach(x => say(x));
+    say(mode === "lift" ? `搭電梯到 ${FL(tf)}` : `走${STAIR_NAME[col]}到 ${FL(tf)}`, "floor");
+    if (mode !== "lift" && col === "N" && tf < 0) say("（往地下室的西梯有時會封鎖，所以請走北梯）");
+    add(f, m.pts); marks.push({ f, t: "swap", p: NP(f)[col] }, { f: tf, t: "swap", p: NP(tf)[col] });
+    f = tf; cur = col;
+  }
+  if (f !== room.f) {
+    const col = order.find(c => inC(c, f) && inC(c, room.f));
+    if (col) ride(col, room.f);
+    else {
+      const a = f === 1 ? null : order.find(c => inC(c, f) && inC(c, 1));
+      const b = room.f === 1 ? null : order.find(c => inC(c, 1) && inC(c, room.f));
+      if ((f !== 1 && !a) || (room.f !== 1 && !b))
+        return { error: mode === "lift" ? "這條路線無法只搭電梯到達（B1 TA 區沒有電梯）。請改選「樓梯優先」。" : "找不到可行的路線。" };
+      if (a) ride(a, 1);
+      if (b) ride(b, room.f);
+    }
+  }
+  const m2 = move(room.f, cur, room.node), tr = toRoom(room.f, room.node, room);
+  m2.text.forEach(x => say(x));
+  say(`${room.id} ${room.name}：${room.hint}`);
+  say("抵達目的地", "end");
+  add(room.f, [...m2.pts, ...tr.tail]);
+  if (tr.center) marks.push({ f: room.f, t: "end", p: tr.center });
+  return { steps, paths, marks, dest: room, f0 };
+}
+
+/* ---- 操作 ---- */
+function showMsg(t) { $("msg").textContent = t; }
+function go() {
+  showMsg(""); $("choices").innerHTML = "";
+  const cands = findRooms($("to").value);
+  if (!cands.length) return showMsg("找不到這個房間，請從選單挑選，或換個關鍵字。");
+  if (cands.length > 1) {
+    showMsg("符合的房間有多間，請點選：");
+    cands.slice(0, 10).forEach(r => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = `${r.id} ${r.name}`;
+      b.onclick = () => { $("to").value = r.id; go(); };
+      $("choices").appendChild(b);
+    });
+    return;
+  }
+  const f0 = +$("fromFloor").value, cur0 = $("fromNode").value, mode = $("mode").value;
+  const res = planRoute(f0, cur0, cands[0], mode);
+  if (res.error) { route = null; $("routeCard").style.display = "none"; draw(); return showMsg(res.error); }
+  route = res; floor = f0;
+  const ol = $("steps"); ol.innerHTML = "";
+  res.steps.forEach(s => {
+    const li = document.createElement("li");
+    if (s.kind) li.className = s.kind;
+    li.innerHTML = `<span class="badge">${FN(s.f)}</span>${s.text}`;
+    li.onclick = () => { floor = s.f; draw(); };
+    ol.appendChild(li);
+  });
+  $("routeCard").style.display = "block";
+  const q = new URLSearchParams({ floor: f0, node: cur0, to: cands[0].id, mode });
+  $("share").value = location.href.split(/[?#]/)[0] + "?" + q;
+  $("shareRow").style.display = "block";
+  draw();
+}
+$("go").onclick = go;
+$("to").onkeydown = e => { if (e.key === "Enter") go(); };
+$("copy").onclick = () => {
+  $("share").select();
+  try { navigator.clipboard.writeText($("share").value); $("copy").textContent = "已複製"; setTimeout(() => $("copy").textContent = "複製", 1500); } catch (e) { document.execCommand("copy"); }
+};
+
+/* ---- 開啟網頁時：讀取網址參數（QR Code 用），例如 ?floor=3&node=L&to=TA305 ---- */
+(function init() {
+  const p = new URLSearchParams(location.search);
+  const pf = +p.get("floor");
+  if (FLOOR_ORDER.includes(pf)) { $("fromFloor").value = pf; fillNodes(p.get("node")); floor = pf; }
+  if (p.get("mode") === "lift") $("mode").value = "lift";
+  if (p.get("to")) { $("to").value = p.get("to"); go(); } else draw();
+})();
+</script>
+</body>
+</html>
